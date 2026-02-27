@@ -1,8 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { apiLogin, apiLogout, apiMe, apiOtpVerify } from '../api/authApi.js'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { clearAuthToken, getAuthToken, setAuthToken } from './tokenStorage.js'
-
-const AuthContext = createContext(null)
+import { AuthContext } from "./authContextValue.js";
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getAuthToken())
@@ -10,14 +8,19 @@ export function AuthProvider({ children }) {
   const [member, setMember] = useState(null)
   const [status, setStatus] = useState('loading')
 
+  // ---------- APPLY SESSION ----------
   const applySession = useCallback((data) => {
     setAuthToken(data.token)
     setToken(data.token)
     setUser(data.user)
+    setMember(data.user)
+    setStatus('ready')
   }, [])
 
+  // ---------- AUTO REFRESH ----------
   const refresh = useCallback(async () => {
     const currentToken = getAuthToken()
+
     if (!currentToken) {
       setUser(null)
       setMember(null)
@@ -26,67 +29,70 @@ export function AuthProvider({ children }) {
       return
     }
 
-    try {
-      const data = await apiMe({ token: currentToken })
-      setToken(currentToken)
-      setUser(data.user)
-      setMember(data.member)
-    } catch {
-      clearAuthToken()
-      setToken(null)
-      setUser(null)
-      setMember(null)
-    } finally {
-      setStatus('ready')
-    }
+    // Demo mode user
+    setUser({
+      name: "Admin",
+      email: "admin@gmail.com",
+      phone: "9999999999"
+    })
+
+    setMember({
+      name: "Admin",
+      email: "admin@gmail.com",
+      phone: "9999999999"
+    })
+
+    setStatus('ready')
   }, [])
 
   useEffect(() => {
-    refresh()
+    const timer = setTimeout(() => {
+      void refresh()
+    }, 0)
+    return () => clearTimeout(timer)
   }, [refresh])
 
-  const signIn = useCallback(async ({ username, password }) => {
-    const data = await apiLogin({ username, password })
-    applySession(data)
-    await refresh()
-    return data
-  }, [applySession, refresh])
-
-  const signInWithOtp = useCallback(
-    async ({ challenge_id, otp }) => {
-      const data = await apiOtpVerify({ challenge_id, otp })
-      applySession(data)
-      await refresh()
-      return data
-    },
-    [applySession, refresh],
-  )
-
-  const signOut = useCallback(async () => {
-    const currentToken = getAuthToken()
-    if (currentToken) {
-      try {
-        await apiLogout({ token: currentToken })
-      } finally {
-        clearAuthToken()
+  // ---------- LOGIN (DEMO MODE) ----------
+  const signIn = useCallback(async () => {
+    const fakeData = {
+      token: "demo-token",
+      user: {
+        name: "Admin",
+        email: "admin@gmail.com",
+        phone: "9999999999"
       }
     }
 
+    applySession(fakeData)
+    return fakeData
+  }, [applySession])
+
+  // ---------- OTP LOGIN (DEMO MODE) ----------
+  const signInWithOtp = useCallback(async () => {
+    return signIn()
+  }, [signIn])
+
+  // ---------- LOGOUT ----------
+  const signOut = useCallback(async () => {
+    clearAuthToken()
     setToken(null)
     setUser(null)
     setMember(null)
   }, [])
 
   const value = useMemo(
-    () => ({ token, user, member, status, signIn, signInWithOtp, signOut, refresh }),
+    () => ({
+      token,
+      user,
+      member,
+      status,
+      signIn,
+      signInWithOtp,
+      signOut,
+      refresh,
+    }),
     [token, user, member, status, signIn, signInWithOtp, signOut, refresh],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
-  return ctx
 }
